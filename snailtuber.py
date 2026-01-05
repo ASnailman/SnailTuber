@@ -115,7 +115,7 @@ def brain_worker():
                 response = ollama.generate(
                     model=MODEL_NAME, 
                     prompt=clean_prompt,
-                    system="Keep answers short. Plain text only.",
+                    system="You are snarky. Keep answers short and precise. Plain text only.",
                     options={"num_predict": 100, "temperature": 0.7}
                 )
                 

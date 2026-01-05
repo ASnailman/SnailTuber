@@ -3,12 +3,12 @@ import speech_recognition as sr
 import threading
 from faster_whisper import WhisperModel
 import queue, time
-import re
 import pygame
 import win32api
 import win32con
 import win32gui
 from RealtimeTTS import TextToAudioStream, SystemEngine
+import keyboard
 
 MODEL_SIZE = "base.en"  
 MODEL_NAME = 'llama3.2:3b'
@@ -20,54 +20,34 @@ stream = TextToAudioStream(engine)
 
 task_queue = queue.Queue()
 is_speaking = False
-is_thinking = False 
-stop_requested = False
+is_thinking = False
 running = True
 
+def stop():
+    global is_speaking
+    stream.stop()
+    clear_queue(task_queue)
+    is_speaking = False
+
+keyboard.add_hotkey('esc', stop)
+
 def speech_thread(text):
-    global is_speaking, is_thinking, stop_requested
+    global is_speaking, is_thinking
     print(f"[SNAILTUBER]: {text}")
 
-    stop_requested = False 
     is_speaking = True
     
     try:
-        # # Feed the AI response to the stream
-        # stream.feed(text)
-        
-        # # play_async runs in a background thread so our loop stays active
-        # stream.play_async()
-        
-        # # This loop monitors the stream so the KILL SWITCH actually works
-        # while stream.is_playing():
-        #     if stop_requested:
-        #         stream.stop() # Instant audio kill
-        #         break
-        #     time.sleep(0.05)
-
-        sentences = text.split(".")
-        for sentence in sentences:
-            # Feed the AI response to the stream
-            stream.feed(sentence)
-            
-            # play_async runs in a background thread so our loop stays active
-            stream.play_async()
-            print(list(task_queue.queue))
-            # This loop monitors the stream so the KILL SWITCH actually works
-            while stream.is_playing():
-                
-                if stop_requested or ("stop" in list(task_queue.queue)):
-                    stream.stop() # Instant audio kill
-                    clear_queue(task_queue)
-                    break
-                time.sleep(0.05)
+        stream.feed(text)
+        stream.play_async()
+        while stream.is_playing():
+            time.sleep(0.05)
                 
     except Exception as e:
         print(f"TTS Error: {e}")
     finally:
         is_speaking = False
         is_thinking = False
-        stop_requested = False
 
 def clear_queue(q):
     while not q.empty():
@@ -78,7 +58,7 @@ def clear_queue(q):
             break
 
 def ear_worker():
-    global running, is_speaking, is_thinking, stop_requested
+    global running, is_speaking, is_thinking
     model = WhisperModel(MODEL_SIZE, device="cpu", compute_type="int8")
     r = sr.Recognizer()
     
@@ -90,42 +70,10 @@ def ear_worker():
         print("Calibrating background noise...")
         r.adjust_for_ambient_noise(mic, duration=2)
         
-        # listen for stop
-        # if is_speaking:
-        #     try:
-        #         print("ahoo")
-        #         audio = r.listen(mic, phrase_time_limit=1.5, timeout=0.8)
-        #         segments, _ = model.transcribe(audio.get_wav_data())
-        #         text = "".join([s.text for s in segments]).strip().lower()
-                
-        #         if "stop" in text:
-        #             print("!!! STOP COMMAND DETECTED !!!")
-        #             stop_requested = True
-        #             task_queue.put("stop")
-        #             stream.stop()
-        #     except Exception as e:
-        #         print(f"Stop Error: {e}")
-        
         while running:
-            # if is_thinking:
-            #     print("baloo")
-            #     time.sleep(0.2)
-            #     continue
-
-            # if is_speaking:
-            #     try:
-            #         print("ahoo")
-            #         audio = r.listen(mic, phrase_time_limit=1.5, timeout=0.8)
-            #         segments, _ = model.transcribe(audio.get_wav_data())
-            #         text = "".join([s.text for s in segments]).strip().lower()
-                    
-            #         if "stop" in text:
-            #             print("!!! STOP COMMAND DETECTED !!!")
-            #             stop_requested = True
-            #             task_queue.put("stop")
-            #             stream.stop()
-            #     except Exception as e:
-            #         print(f"Stop Error: {e}")
+            if is_thinking:
+                time.sleep(0.2)
+                continue
                 
             try:
                 print("Listening...")
@@ -142,13 +90,6 @@ def ear_worker():
                 if text and len(text) > 2:
                     print(f"[YOU]: {text}")
                     task_queue.put(text)
-
-                if "stop" in text:
-                    print("!!! STOP COMMAND DETECTED !!!")
-                    stop_requested = True
-                    task_queue.put("stop")
-                    print("stop heard")
-                    stream.stop()
             except Exception as e:
                 print(f"Whisper Error: {e}")
 
